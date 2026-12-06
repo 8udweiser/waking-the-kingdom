@@ -1,0 +1,33 @@
+[package]
+name = "waking-the-kingdom"
+version = "0.1.0"
+edition = "2024"
+description = "A lightweight vertical bullet-hell game built with Rust and Rune"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune.git", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad", default-features = false, features = ["embedded-fonts", "png", "web-video", "webgl"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
+naga = { path = "vendor/naga" }
+winit = { path = "vendor/winit" }
+sctk-adwaita = { path = "vendor/sctk-adwaita" }
+parley_engine = { path = "vendor/parley_engine" }
+accesskit_windows = { path = "vendor/accesskit_windows" }
+accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
+accesskit_unix = { path = "vendor/accesskit_unix" }
+accesskit_macos = { path = "vendor/accesskit_macos" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

@@ -1,0 +1,16 @@
+# Build outputs
+/target/
+/dist/
+
+# Rust
+**/*.rs.bk
+
+# Local/scratch
+*.log
+.DS_Store
+Thumbs.db
+
+# Local temp media (optional scratch files)
+/Gemini_Generated_Image_*.jpg
+/gemini_generated_video_*.mp4
+/waking-the-kingdom/
