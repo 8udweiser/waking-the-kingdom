@@ -287,6 +287,15 @@ fn stage_select_screen(state: &GameState) -> El {
     }
     root = root.child(cards);
     root = root.child(
+        button(tr(language, TextKey::Back), |state: &mut GameState| {
+            state.open_title()
+        })
+        .absolute(430.0, 36.0)
+        .w(76.0)
+        .h(40.0)
+        .small(),
+    );
+    root = root.child(
         button(tr(language, TextKey::ScoreShop), |state: &mut GameState| {
             state.open_shop()
         })
@@ -914,7 +923,18 @@ fn game_hud(state: &GameState, run: &Run) -> El {
                 .absolute(360.0, 58.0),
         );
     }
-    let hp_width = (run.player.hp / run.player.max_hp).clamp(0.0, 1.0) * 214.0;
+    let hp_ratio = (run.player.hp / run.player.max_hp).clamp(0.0, 1.0);
+    if hp_ratio < 0.3 {
+        let pulse = (run.elapsed * 7.0).sin() * 0.5 + 0.5;
+        hud = hud.child(
+            el().absolute(16.0, 56.0)
+                .w(222.0)
+                .h(19.0)
+                .radius(9.0)
+                .border(2.0, ROSE.alpha(0.25 + pulse * 0.6)),
+        );
+    }
+    let hp_width = hp_ratio * 214.0;
     hud = hud.child(
         el().absolute(18.0, 58.0)
             .w(218.0)
@@ -987,6 +1007,9 @@ fn game_hud(state: &GameState, run: &Run) -> El {
 
 fn touch_controls(state: &GameState) -> El {
     let language = state.save.language;
+    let spell_ready = state.run.as_ref().is_some_and(|run| {
+        run.player.sp >= run.orb.sp_cost() && run.player.active_spell.is_none()
+    });
     let mut controls = el().size(540.0, 960.0).absolute(0.0, 0.0);
     let focus_label = if state.input.focus {
         format!("{} ●", tr(language, TextKey::Focus))
@@ -1032,6 +1055,14 @@ fn touch_controls(state: &GameState) -> El {
             .h(52.0)
             .small()
             .press_on_down()
+            .border(
+                2.0,
+                if spell_ready {
+                    GOLD
+                } else {
+                    Color::WHITE.alpha(0.18)
+                },
+            )
             .on_press(|state: &mut GameState| state.input.special_requested = true),
     );
     controls
@@ -1229,6 +1260,7 @@ fn ending_screen(state: &GameState) -> El {
 
 const SCROLL_BASE_SPEED: f32 = 140.0;
 const BG_SCROLL_ASPECT: f32 = 1792.0 / 592.0; // generated backgrounds are 592x1792 portrait
+const FX_SCROLL_ASPECT: f32 = 1376.0 / 768.0; // keyed foreground motes are 768x1376
 const SCROLL_BACKGROUNDS: [&str; 5] = [
     "bg_stage1_scroll.png",
     "bg_stage2_scroll.png",
@@ -1244,8 +1276,21 @@ fn stage_background(state: &GameState, run: &Run, static_bg: &'static str) -> El
     if is_wave {
         let name = SCROLL_BACKGROUNDS[run.stage.min(SCROLL_BACKGROUNDS.len() - 1)];
         let speed = SCROLL_BASE_SPEED + run.stage as f32 * 14.0;
-        scrolling_background(state, name, run.wave_elapsed, speed)
-            .unwrap_or_else(|| background(state, static_bg))
+        let mut root =
+            scrolling_background(state, name, run.wave_elapsed, speed, BG_SCROLL_ASPECT, 1.0)
+                .unwrap_or_else(|| background(state, static_bg));
+        // 前景の光の粒・花びらを速い速度で重ねて奥行きを出す
+        if let Some(fx) = scrolling_background(
+            state,
+            "fx_scroll_motes.png",
+            run.wave_elapsed,
+            speed * 1.9,
+            FX_SCROLL_ASPECT,
+            0.55,
+        ) {
+            root = root.child(fx);
+        }
+        root
     } else {
         background(state, static_bg)
     }
@@ -1270,17 +1315,26 @@ fn speed_lines(elapsed: f32, speed: f32) -> El {
     layer
 }
 
-fn scrolling_background(state: &GameState, name: &str, elapsed: f32, speed: f32) -> Option<El> {
+fn scrolling_background(
+    state: &GameState,
+    name: &str,
+    elapsed: f32,
+    speed: f32,
+    aspect: f32,
+    opacity: f32,
+) -> Option<El> {
     let assets = state.assets.as_ref()?;
     let image = assets.image(name)?;
-    let tile_h = GAME_WIDTH * BG_SCROLL_ASPECT;
+    let tile_h = GAME_WIDTH * aspect;
+    // プレイヤーが上へ進む＝景色は下へ流れる（上向きオフセットの逆）
     let offset = (elapsed.max(0.0) * speed) % tile_h;
-    let y0 = -offset;
-    let y1 = y0 + tile_h;
+    let y0 = offset - tile_h;
+    let y1 = offset;
 
     Some(
         el().absolute(0.0, 0.0)
             .size(GAME_WIDTH, GAME_HEIGHT)
+            .opacity(opacity)
             .child(
                 el().key(format!("scroll-bg-{name}-a"))
                     .absolute(0.0, y0)

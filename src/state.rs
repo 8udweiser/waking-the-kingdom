@@ -185,16 +185,27 @@ impl GameState {
         self.audio.play_sfx("sfx_select");
     }
 
+    pub fn open_title(&mut self) {
+        self.screen = Screen::Title;
+        self.run = None;
+        self.paused = false;
+        self.audio.play_bgm("title");
+        self.audio.play_sfx("sfx_select");
+    }
+
     pub fn open_stages(&mut self) {
         self.screen = Screen::StageSelect;
+        self.audio.play_sfx("sfx_select");
     }
 
     pub fn open_shop(&mut self) {
         self.screen = Screen::Shop;
+        self.audio.play_sfx("sfx_select");
     }
 
     pub fn open_controls(&mut self) {
         self.screen = Screen::Controls;
+        self.audio.play_sfx("sfx_select");
     }
 
     pub fn toggle_language(&mut self) {
@@ -237,6 +248,7 @@ impl GameState {
     pub fn toggle_pause(&mut self) {
         if self.screen == Screen::Playing {
             self.paused = !self.paused;
+            self.audio.play_sfx("sfx_select");
             if self.paused {
                 self.audio.pause_all();
             } else {
@@ -379,6 +391,8 @@ impl GameState {
     }
 
     pub fn key_down(&mut self, event: &KeyEvent, _tx: &mut Tx) -> bool {
+        // Shift は単独キーではなく修飾キーとして届くため、イベントの mods から読む
+        self.input.focus = event.mods.shift;
         match &event.key {
             Key::Left => self.input.left = true,
             Key::Right => self.input.right = true,
@@ -387,6 +401,13 @@ impl GameState {
             Key::Escape => {
                 if self.screen == Screen::Playing {
                     self.toggle_pause();
+                    return true;
+                }
+                if matches!(
+                    self.screen,
+                    Screen::StageSelect | Screen::Shop | Screen::Controls | Screen::Story
+                ) {
+                    self.open_title();
                     return true;
                 }
             }
@@ -434,6 +455,7 @@ impl GameState {
     }
 
     pub fn key_up(&mut self, event: &KeyEvent) -> bool {
+        self.input.focus = event.mods.shift;
         match &event.key {
             Key::Left => self.input.left = false,
             Key::Right => self.input.right = false,

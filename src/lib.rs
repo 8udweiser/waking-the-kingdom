@@ -41,6 +41,7 @@ pub fn start() {
         if let Err(error) = rune::App::new(spec)
             .canvas_id("game-canvas")
             .font_url("assets/fonts/NotoSansJP-VF.ttf")
+            .modifier_keys()
             .full_viewport()
             .try_run()
         {
@@ -55,6 +56,7 @@ pub fn start() {
                 env!("CARGO_MANIFEST_DIR"),
                 "/assets/fonts/NotoSansJP-VF.ttf"
             ))
+            .modifier_keys()
             .run();
     }
 }

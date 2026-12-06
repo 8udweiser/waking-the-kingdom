@@ -35,13 +35,22 @@ impl Default for AudioManager {
     fn default() -> Self {
         let bgm = TRACKS
             .iter()
-            .map(|(name, file)| (*name, Player::audio(media_path(file))))
+            .map(|(name, file)| {
+                let player = Player::audio(media_path(file));
+                player.set_volume(0.7);
+                (*name, player)
+            })
             .collect();
         let mut sfx = HashMap::new();
         let mut sfx_cursor = HashMap::new();
         for (name, file) in TRACKS {
+            let volume = if *name == "spell_trump" { 0.4 } else { 0.55 };
             let voices: Vec<Player> = (0..SFX_VOICES)
-                .map(|_| Player::audio(media_path(file)))
+                .map(|_| {
+                    let player = Player::audio(media_path(file));
+                    player.set_volume(volume);
+                    player
+                })
                 .collect();
             sfx.insert(*name, voices);
             sfx_cursor.insert(*name, 0);
@@ -61,11 +70,9 @@ impl AudioManager {
         if self.current_bgm == Some(name) {
             return;
         }
-        // current_bgm の管理がズレていても重ならないよう、対象以外の全BGMを停止する
-        for (track, player) in &self.bgm {
-            if *track != name {
-                player.pause();
-            }
+        // current_bgm の管理がズレていても重ならないよう、全BGMを止めてから対象を鳴らす
+        for (_, player) in &self.bgm {
+            player.pause();
         }
         if let Some((_, player)) = self.bgm.iter().find(|(track, _)| *track == name) {
             player.set_looping(true);

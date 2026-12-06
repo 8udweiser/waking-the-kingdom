@@ -27,6 +27,7 @@ for face in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
 done
 
 cp -f "$ROOT_DIR/index.html" "$STAGE_DIR/index.html"
+cp -f "$ROOT_DIR/manifest.webmanifest" "$STAGE_DIR/manifest.webmanifest"
 
 rm -rf "$STAGE_DIR/assets"
 mkdir -p "$STAGE_DIR/assets"

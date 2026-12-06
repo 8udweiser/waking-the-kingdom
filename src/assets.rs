@@ -33,6 +33,7 @@ pub const IMAGE_FILES: &[&str] = &[
     "bg_mirror_library.png",
     "bg_queen_palace.png",
     "bg_wonderland_abyss.png",
+    "fx_scroll_motes.png",
     "item_heal.png",
     "item_power.png",
     "item_sp.png",

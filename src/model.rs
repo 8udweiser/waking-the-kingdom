@@ -456,6 +456,8 @@ pub struct Boss {
     pub segment_timer: f32,
     pub safe_lane_x: f32,
     pub volley: u32,
+    /// Countdown to the next lane-ignoring aimed volley (anti-camping).
+    pub hunt_timer: f32,
 }
 
 impl Default for Boss {
@@ -478,6 +480,7 @@ impl Default for Boss {
             segment_timer: 0.0,
             safe_lane_x: GAME_WIDTH * 0.5,
             volley: 0,
+            hunt_timer: 2.0,
         }
     }
 }

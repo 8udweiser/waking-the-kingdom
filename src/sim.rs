@@ -879,6 +879,12 @@ impl Run {
             }
             BossMode::Spell => {
                 boss.segment_timer += dt;
+                // 安全レーンに籠る棒立ちを咎める追撃（通常スペルとは別経路）
+                boss.hunt_timer -= dt;
+                if boss.hunt_timer <= 0.0 {
+                    boss.hunt_timer = if boss.kind == 4 { 2.6 } else { 4.0 };
+                    self.fire_hunt_volley(&boss);
+                }
                 if boss.fire_timer <= 0.0 {
                     let spell = spell_for_slot(boss.kind, boss.spell_index);
                     self.fire_spell_pattern(&mut boss, spell);
@@ -1003,11 +1009,11 @@ impl Run {
 
     fn make_boss(&self, stage: usize) -> Boss {
         let max_hp = match stage {
-            0 => 4200.0,
-            1 => 5600.0,
-            2 => 7200.0,
-            3 => 9200.0,
-            _ => 30000.0, // 最終ボスは他ボスの2倍（15000 -> 30000）
+            0 => 8400.0,
+            1 => 11200.0,
+            2 => 14400.0,
+            3 => 18400.0,
+            _ => 60000.0, // 最終ボス（全ボスを2倍にした上で最大HP）
         };
         Boss {
             kind: stage,
@@ -1026,6 +1032,7 @@ impl Run {
         boss.segment_timer = 0.0;
         boss.fire_timer = 999.0;
         boss.safe_lane_x = LANES[(boss.spell_index + boss.kind) % LANES.len()];
+        boss.hunt_timer = 2.0;
         // カットイン演出中も既存の弾幕はそのまま残す（全消去しない）
         self.telegraph = None;
         self.pending_sfx.push("spell_trump");
@@ -1501,11 +1508,37 @@ impl Run {
                     );
                 }
             }
-            self.pending_sfx.push("spell_trump");
             self.pending_sfx.push("sfx_hit");
             self.flash = self.flash.max(0.35);
             self.shake = self.shake.max(0.8);
         }
+    }
+
+    /// 自機狙いの追撃弾。あえて安全レーンのフィルタを通さないことで、
+    /// 同じ場所に立ち続けるだけでは回避できないようにする。
+    fn fire_hunt_volley(&mut self, boss: &Boss) {
+        let aim = (self.player.y - boss.y).atan2(self.player.x - boss.x);
+        let count = if boss.kind == 4 { 7 } else { 5 };
+        for shot in 0..count {
+            let offset = (shot as f32 - (count - 1) as f32 * 0.5) * 0.14;
+            let wobble = (boss.age * 2.7 + shot as f32).sin() * 0.08;
+            self.enemy_bullets.spawn(
+                boss.x,
+                boss.y,
+                aim + offset + wobble,
+                165.0 + (shot % 3) as f32 * 26.0,
+                6.0,
+                12.0,
+                oklch(0.92, 0.15, 350.0 - shot as f32 * 6.0),
+                BulletKind::BossStar,
+                BOSS_BULLET_LIFE,
+                kind_spin(BulletKind::BossStar),
+                0.45,
+            );
+        }
+        self.pending_sfx.push("sfx_hit");
+        self.flash = self.flash.max(0.25);
+        self.shake = self.shake.max(0.5);
     }
 
     fn spawn_boss_bullet_homing(

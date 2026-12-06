@@ -44,6 +44,7 @@ foreach ($face in @("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf
 }
 
 Copy-Item (Join-Path $root "index.html") (Join-Path $stage "index.html") -Force
+Copy-Item (Join-Path $root "manifest.webmanifest") (Join-Path $stage "manifest.webmanifest") -Force
 
 $assets = Join-Path $stage "assets"
 if (Test-Path $assets) { Remove-Item $assets -Recurse -Force }
