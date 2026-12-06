@@ -3,7 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-STAGE_DIR="$DIST_DIR/.next"
+STAGE_DIR="$ROOT_DIR/.dist-next"
+trap 'rm -rf "$STAGE_DIR"' EXIT
 WASM_TARGET="wasm32-unknown-unknown"
 WASM_ARTIFACT="$ROOT_DIR/target/$WASM_TARGET/release/waking_the_kingdom.wasm"
 
@@ -14,9 +15,6 @@ if [ -z "$RUNE_FONTS_DIR" ]; then
   echo "Rune web fonts directory not found in cargo git checkouts" >&2
   exit 1
 fi
-
-rm -rf "$STAGE_DIR"
-mkdir -p "$STAGE_DIR"
 
 wasm-bindgen "$WASM_ARTIFACT" \
   --target web \
@@ -38,7 +36,6 @@ cp -r "$ROOT_DIR/assets/fonts" "$STAGE_DIR/assets/fonts"
 
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
-mv "$STAGE_DIR"/* "$DIST_DIR/"
-rmdir "$STAGE_DIR"
+cp -a "$STAGE_DIR"/. "$DIST_DIR"/
 
 echo "Built CI web bundle in $DIST_DIR"

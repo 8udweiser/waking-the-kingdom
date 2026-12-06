@@ -14,3 +14,6 @@ Thumbs.db
 /Gemini_Generated_Image_*.jpg
 /gemini_generated_video_*.mp4
 /waking-the-kingdom/
+
+# CI staging
+/.dist-next/

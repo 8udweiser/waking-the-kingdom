@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Rust toolchain and wasm32 target
         uses: dtolnay/rust-toolchain@stable
@@ -30,7 +30,7 @@ jobs:
       - name: Cache Cargo dependencies and wasm-bindgen-cli
         uses: Swatinem/rust-cache@v2
         with:
-          cache-bins: true
+          cache-bin: true
 
       - name: Install wasm-bindgen-cli 0.2.130
         run: |
