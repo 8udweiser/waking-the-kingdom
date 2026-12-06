@@ -261,8 +261,10 @@ impl Run {
         if input.fire || input.pointer_fire {
             self.fire_normal();
         }
-        if input.special_requested && self.player.spell_cooldown <= 0.0 {
-            self.cast_special();
+        if input.special_requested
+            && self.player.spell_cooldown <= 0.0
+            && self.cast_special()
+        {
             input.special_requested = false;
         }
         self.update_player_spell();
@@ -368,21 +370,24 @@ impl Run {
         self.pending_sfx.push("sfx_shot");
     }
 
-    fn cast_special(&mut self) {
+    fn cast_special(&mut self) -> bool {
         if self.player.sp < self.orb.sp_cost() || self.player.active_spell.is_some() {
-            return;
+            return false;
         }
         self.player.sp -= self.orb.sp_cost();
         self.player.spell_cooldown = 0.65;
         self.spell_flash = 1.0;
-        self.shake = 0.7;
+        self.shake = 0.9;
+        self.flash = self.flash.max(0.25);
         self.pending_sfx.push("spell_trump");
+        self.pending_sfx.push("sfx_item");
         self.player.active_spell = Some(PlayerSpellState {
             orb: self.orb,
             ticks_elapsed: 0,
             total_ticks: 84,
             base_aim: self.aim_angle(),
         });
+        true
     }
 
     fn update_player_spell(&mut self) {
@@ -391,6 +396,9 @@ impl Run {
         };
         if spell.ticks_elapsed % 5 == 0 {
             self.fire_player_spell_volley(&spell);
+            if spell.ticks_elapsed % 15 == 0 {
+                self.pending_sfx.push("sfx_shot");
+            }
         }
         spell.ticks_elapsed = spell.ticks_elapsed.saturating_add(1);
         self.player.active_spell = (spell.ticks_elapsed < spell.total_ticks).then_some(spell);
@@ -829,18 +837,25 @@ impl Run {
         if boss.hit_flash > 0 {
             boss.hit_flash -= 1;
         }
+        let was_enraged = boss.enraged;
         boss.enraged = boss.max_hp > 0.0 && boss.hp / boss.max_hp < 0.65;
-        // 常に動き続ける不規則な移動（複数周波数の合成＋画面内クランプ）
-        // 安置に留まりにくくし、プレイヤーが常に避け続ける必要があるようにする
-        let base_x = GAME_WIDTH * 0.5;
-        let base_y = 150.0;
-        let sway_x = (boss.age * 1.6).sin() * 90.0
-            + (boss.age * 4.3 + 2.1).cos() * 55.0
-            + (boss.age * 0.9).sin() * 40.0;
-        let sway_y = (boss.age * 1.1).cos() * 18.0 + (boss.age * 2.7).sin() * 10.0;
+        if boss.enraged && !was_enraged {
+            self.pending_sfx.push("spell_trump");
+            self.pending_sfx.push("sfx_hit");
+            self.flash = self.flash.max(0.55);
+            self.shake = self.shake.max(1.0);
+        }
+        // 常に動き続ける不規則な移動。プレイヤーの位置へ寄ってくるため、
+        // 一箇所に留まると狙い撃ちされやすい。
+        let track = if boss.kind == 4 { 0.90 } else { 0.55 };
+        let target_x = GAME_WIDTH * 0.5 * (1.0 - track) + self.player.x * track;
+        let sway_x = (boss.age * 1.9).sin() * 70.0
+            + (boss.age * 4.7 + 2.1).cos() * 42.0
+            + (boss.age * 0.9).sin() * 28.0;
+        let sway_y = (boss.age * 1.3).cos() * 20.0 + (boss.age * 3.1).sin() * 12.0;
         let travel_extra = if boss.kind == 4 { 30.0 } else { 0.0 };
-        boss.x = (base_x + sway_x).clamp(60.0 + travel_extra, GAME_WIDTH - 60.0 - travel_extra);
-        boss.y = (base_y + sway_y).clamp(95.0, 215.0);
+        boss.x = (target_x + sway_x).clamp(60.0 + travel_extra, GAME_WIDTH - 60.0 - travel_extra);
+        boss.y = (150.0 + sway_y).clamp(95.0, 215.0);
 
         match boss.mode {
             BossMode::CutIn => {
@@ -872,15 +887,15 @@ impl Run {
                     if boss.kind == 4 && boss.volley % 4 == 0 {
                         self.fire_final_double_spell(&mut boss);
                     }
-                    let base_rate = if boss.kind == 4 { 0.095 } else { 0.16 };
+                    let base_rate = if boss.kind == 4 { 0.085 } else { 0.14 };
                     boss.fire_timer = if boss.enraged {
-                        base_rate * 0.82
+                        base_rate * 0.78
                     } else {
                         base_rate
                     };
                 }
                 let segment_duration = if boss.kind == 4 {
-                    1.60
+                    1.35
                 } else {
                     SEGMENT_DURATION
                 };
@@ -1014,6 +1029,9 @@ impl Run {
         // カットイン演出中も既存の弾幕はそのまま残す（全消去しない）
         self.telegraph = None;
         self.pending_sfx.push("spell_trump");
+        self.pending_sfx.push("sfx_select");
+        self.flash = self.flash.max(0.45);
+        self.shake = self.shake.max(0.9);
     }
 
     fn fire_boss_normal(&mut self, boss: &Boss) {
@@ -1387,42 +1405,141 @@ impl Run {
                 }
             }
         }
+
+        // 共通の追い打ち：自機狙いの扇＋時差リングで、立ち止まるプレイヤーを咎める
+        let aim = (self.player.y - boss.y).atan2(self.player.x - boss.x);
+        let spread = if rage { 9 } else { 7 };
+        for shot in 0..spread {
+            let offset = (shot as f32 - (spread - 1) as f32 * 0.5) * 0.11;
+            self.spawn_boss_bullet(
+                boss,
+                boss.x,
+                boss.y,
+                aim + offset,
+                225.0 + segment as f32 * 12.0,
+                5.5,
+                12.0,
+                oklch(0.92, 0.13, 320.0 + shot as f32 * 4.0),
+                BulletKind::BossNeedle,
+            );
+        }
+        if boss.volley % 3 == 0 {
+            for shot in 0..14 {
+                self.spawn_boss_bullet(
+                    boss,
+                    boss.x,
+                    boss.y,
+                    shot as f32 * TAU / 14.0 + volley * 0.13,
+                    120.0,
+                    8.0,
+                    13.0,
+                    oklch(0.8, 0.16, 200.0),
+                    BulletKind::BossOrb,
+                );
+            }
+        }
     }
 
     /// 最終ボス専用：必殺技中にさらに重ねて発射する「超弾幕」。
     /// 多方向に広がり、かつプレイヤーに向かって曲がるhoming弾を混ぜることで
     /// 回避を極めて困難にする。
     fn fire_final_double_spell(&mut self, boss: &mut Boss) {
-        let count = 24;
+        let burst = (boss.volley / 4) as u32;
+        // 回転方向を発動ごとに反転させ、弾幕が「途中で逆回転」して見えるようにする
+        let direction = if burst % 2 == 0 { 1.0 } else { -1.0 };
+        let count = 30;
         for i in 0..count {
-            let angle = i as f32 * TAU / count as f32 + boss.age * 0.6;
+            let angle = i as f32 * TAU / count as f32 + boss.age * 1.6 * direction;
+            let speed = 105.0 + (i % 6) as f32 * 32.0;
             self.spawn_boss_bullet(
                 boss,
                 boss.x,
                 boss.y,
                 angle,
-                110.0 + (i % 5) as f32 * 34.0,
+                speed,
                 7.0,
                 13.0,
                 oklch(0.86, 0.18, 260.0 + i as f32 * 9.0),
                 BulletKind::BossWave,
             );
         }
-        // プレイヤーに向かって不規則に曲がる追い弾
+        // 発射後に自機へ向きを変える追尾弾（不規則に曲がる）
         let aim = (self.player.y - boss.y).atan2(self.player.x - boss.x);
-        for offset in [-0.30, -0.15, 0.0, 0.15, 0.30] {
-            self.spawn_boss_bullet(
+        for (i, offset) in [-0.48, -0.30, -0.15, 0.0, 0.15, 0.30, 0.48]
+            .into_iter()
+            .enumerate()
+        {
+            self.spawn_boss_bullet_homing(
                 boss,
                 boss.x,
                 boss.y,
                 aim + offset,
-                190.0,
+                150.0 + (i % 3) as f32 * 30.0,
                 6.5,
                 15.0,
-                oklch(0.92, 0.14, 340.0),
+                oklch(0.92, 0.14, 340.0 + i as f32 * 8.0),
                 BulletKind::BossStar,
+                1.4 + (i % 3) as f32 * 0.5,
             );
         }
+        // 左右からのクロスファイアで退路を塞ぐ
+        if boss.volley % 8 == 0 {
+            for side in [0.0, 1.0] {
+                let x = if side == 0.0 { 8.0 } else { GAME_WIDTH - 8.0 };
+                let angle = if side == 0.0 { 0.18 } else { PI - 0.18 };
+                for shot in 0..5 {
+                    self.spawn_boss_bullet(
+                        boss,
+                        x,
+                        160.0 + shot as f32 * 46.0,
+                        angle + (shot as f32 - 2.0) * 0.05,
+                        230.0,
+                        6.0,
+                        14.0,
+                        oklch(0.84, 0.20, 15.0),
+                        BulletKind::BossNeedle,
+                    );
+                }
+            }
+            self.pending_sfx.push("spell_trump");
+            self.pending_sfx.push("sfx_hit");
+            self.flash = self.flash.max(0.35);
+            self.shake = self.shake.max(0.8);
+        }
+    }
+
+    fn spawn_boss_bullet_homing(
+        &mut self,
+        boss: &Boss,
+        x: f32,
+        y: f32,
+        angle: f32,
+        speed: f32,
+        radius: f32,
+        damage: f32,
+        color: Color,
+        kind: BulletKind,
+        homing: f32,
+    ) {
+        let speed = speed * (1.12 + boss.kind as f32 * 0.02);
+        let vx = angle.cos() * speed;
+        let vy = angle.sin() * speed;
+        if hits_safe_lane(x, y, vx, vy, radius, BOSS_BULLET_LIFE, boss.safe_lane_x) {
+            return;
+        }
+        self.enemy_bullets.spawn(
+            x,
+            y,
+            angle,
+            speed,
+            radius,
+            damage,
+            color,
+            kind,
+            BOSS_BULLET_LIFE,
+            kind_spin(kind),
+            homing,
+        );
     }
 
     fn spawn_boss_bullet(
@@ -1547,6 +1664,10 @@ impl Run {
                             self.player_bullets.clear();
                             self.maybe_drop_item(boss.x, boss.y + 40.0);
                             self.pending_sfx.push("spell_trump");
+                            self.pending_sfx.push("sfx_heal");
+                            self.pending_sfx.push("sfx_item");
+                            self.flash = 1.0;
+                            self.shake = 1.4;
                         }
                     }
                     self.boss = Some(boss);
@@ -1953,6 +2074,33 @@ mod tests {
             run.update_enemies(FIXED_STEP);
         }
         assert!(run.enemies[0].is_card);
+    }
+
+    #[test]
+    fn special_request_latches_until_a_step_can_cast_it() {
+        let mut run = fresh_run(0);
+        run.player.sp = run.player.max_sp;
+        // poll may clear nothing now: a request that arrives between fixed steps must survive
+        let mut input = InputState {
+            special_requested: true,
+            special_armed: false,
+            ..InputState::default()
+        };
+        run.update_player(&mut input, FIXED_STEP);
+        assert!(run.player.active_spell.is_some());
+        assert!(!input.special_requested, "a successful cast consumes the request");
+
+        // a failed cast (no SP) keeps the request so it is not silently dropped
+        let mut run = fresh_run(0);
+        run.player.sp = 0.0;
+        let mut input = InputState {
+            special_requested: true,
+            special_armed: false,
+            ..InputState::default()
+        };
+        run.update_player(&mut input, FIXED_STEP);
+        assert!(run.player.active_spell.is_none());
+        assert!(input.special_requested, "a failed cast must not consume the request");
     }
 
     #[test]

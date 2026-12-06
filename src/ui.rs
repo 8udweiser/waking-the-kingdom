@@ -522,6 +522,9 @@ fn playing_screen(state: &GameState) -> El {
         0.18
     };
     root = root.child(overlay(0.005, 0.003, 0.025, veil_a));
+    if run.phase == RunPhase::Waves && run.boss.is_none() {
+        root = root.child(speed_lines(run.wave_elapsed, SCROLL_BASE_SPEED + run.stage as f32 * 14.0));
+    }
 
     if run.phase == RunPhase::Boss
         && let Some(boss) = run.boss
@@ -1224,25 +1227,53 @@ fn ending_screen(state: &GameState) -> El {
     root
 }
 
-const STAGE1_SCROLL_SPEED: f32 = 140.0;
-const BG_STAGE1_SCROLL_ASPECT: f32 = 1792.0 / 592.0; // 592x1792 portrait
+const SCROLL_BASE_SPEED: f32 = 140.0;
+const BG_SCROLL_ASPECT: f32 = 1792.0 / 592.0; // generated backgrounds are 592x1792 portrait
+const SCROLL_BACKGROUNDS: [&str; 5] = [
+    "bg_stage1_scroll.png",
+    "bg_stage2_scroll.png",
+    "bg_stage3_scroll.png",
+    "bg_stage4_scroll.png",
+    "bg_stage5_scroll.png",
+];
 
 // Wave/play only: upward-scrolling background for speed feel.
 // Boss arrival/dialogue/boss/clear phases keep the static stage background.
 fn stage_background(state: &GameState, run: &Run, static_bg: &'static str) -> El {
-    let is_stage1_wave = run.stage == 0 && run.phase == RunPhase::Waves && run.boss.is_none();
-    if is_stage1_wave {
-        scrolling_background(state, "bg_stage1_scroll.png", run.wave_elapsed, STAGE1_SCROLL_SPEED)
+    let is_wave = run.phase == RunPhase::Waves && run.boss.is_none();
+    if is_wave {
+        let name = SCROLL_BACKGROUNDS[run.stage.min(SCROLL_BACKGROUNDS.len() - 1)];
+        let speed = SCROLL_BASE_SPEED + run.stage as f32 * 14.0;
+        scrolling_background(state, name, run.wave_elapsed, speed)
             .unwrap_or_else(|| background(state, static_bg))
     } else {
         background(state, static_bg)
     }
 }
 
+// Fast translucent streaks add a sense of rushing forward on top of the scroll.
+fn speed_lines(elapsed: f32, speed: f32) -> El {
+    let mut layer = el().absolute(0.0, 0.0).size(GAME_WIDTH, GAME_HEIGHT);
+    for i in 0..14 {
+        let seed = (i as f32 * 0.618_034).fract();
+        let x = (seed * GAME_WIDTH).round();
+        let h = 60.0 + (i % 4) as f32 * 34.0;
+        let travel = elapsed * speed * 1.8 + seed * 1200.0;
+        let y = travel % (GAME_HEIGHT + h) - h;
+        layer = layer.child(
+            el().absolute(x, y)
+                .w(2.0)
+                .h(h)
+                .fill(Color { r: 1.0, g: 0.95, b: 0.85, a: 0.10 }),
+        );
+    }
+    layer
+}
+
 fn scrolling_background(state: &GameState, name: &str, elapsed: f32, speed: f32) -> Option<El> {
     let assets = state.assets.as_ref()?;
     let image = assets.image(name)?;
-    let tile_h = GAME_WIDTH * BG_STAGE1_SCROLL_ASPECT;
+    let tile_h = GAME_WIDTH * BG_SCROLL_ASPECT;
     let offset = (elapsed.max(0.0) * speed) % tile_h;
     let y0 = -offset;
     let y1 = y0 + tile_h;

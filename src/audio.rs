@@ -61,27 +61,23 @@ impl AudioManager {
         if self.current_bgm == Some(name) {
             return;
         }
-        // 現在再生中のBGMトラックを停止してから新しいトラックを再生（重複防止）
-        if let Some((_, player)) = self
-            .bgm
-            .iter()
-            .find(|(track, _)| Some(*track) == self.current_bgm)
-        {
-            player.pause();
+        // current_bgm の管理がズレていても重ならないよう、対象以外の全BGMを停止する
+        for (track, player) in &self.bgm {
+            if *track != name {
+                player.pause();
+            }
         }
         if let Some((_, player)) = self.bgm.iter().find(|(track, _)| *track == name) {
             player.set_looping(true);
             player.play();
             self.current_bgm = Some(name);
+        } else {
+            self.current_bgm = None;
         }
     }
 
     pub fn stop_bgm(&mut self) {
-        if let Some((_, player)) = self
-            .bgm
-            .iter()
-            .find(|(track, _)| Some(*track) == self.current_bgm)
-        {
+        for (_, player) in &self.bgm {
             player.pause();
         }
         self.current_bgm = None;

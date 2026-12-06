@@ -76,6 +76,7 @@ impl GameState {
         if self.screen != Screen::Playing || self.paused {
             // avoid stale special request carrying across pause/menu transitions
             self.input.special_requested = false;
+            self.input.special_armed = true;
             self.input.special = false;
         }
         if self.screen == Screen::Playing && !self.paused {
@@ -137,7 +138,6 @@ impl GameState {
                 _ => {}
             }
             self.input.special = false;
-            self.input.special_requested = false;
             tx.wake_after(Duration::ZERO);
         } else {
             self.last_clock = Some(now);
@@ -405,7 +405,12 @@ impl GameState {
                 let lower = text.to_ascii_lowercase();
                 match lower.as_str() {
                     "z" | "j" => self.input.fire = true,
-                    "x" | "k" => self.input.special_requested = true,
+                    "x" | "k" => {
+                        if self.input.special_armed {
+                            self.input.special_requested = true;
+                            self.input.special_armed = false;
+                        }
+                    }
                     "shift" => self.input.focus = true,
                     " " if self.screen == Screen::Dialogue
                         || self
@@ -436,7 +441,7 @@ impl GameState {
             Key::Down => self.input.down = false,
             Key::Text(text) => match text.to_ascii_lowercase().as_str() {
                 "z" | "j" => self.input.fire = false,
-                "x" | "k" => self.input.special_requested = false,
+                "x" | "k" => self.input.special_armed = true,
                 "shift" => self.input.focus = false,
                 _ => {}
             },

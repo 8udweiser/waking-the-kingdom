@@ -482,7 +482,7 @@ impl Default for Boss {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct InputState {
     pub left: bool,
     pub right: bool,
@@ -492,7 +492,26 @@ pub struct InputState {
     pub focus: bool,
     pub special: bool,
     pub special_requested: bool,
+    /// false while the special key/button is held, so holding it does not re-trigger.
+    pub special_armed: bool,
     pub pointer_fire: bool,
+}
+
+impl Default for InputState {
+    fn default() -> Self {
+        Self {
+            left: false,
+            right: false,
+            up: false,
+            down: false,
+            fire: false,
+            focus: false,
+            special: false,
+            special_requested: false,
+            special_armed: true,
+            pointer_fire: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
