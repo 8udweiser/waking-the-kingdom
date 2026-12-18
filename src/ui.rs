@@ -1400,8 +1400,8 @@ fn notice_el(state: &GameState) -> El {
 }
 
 fn bullet_shape(enemy: &BulletPool, player: &BulletPool, run: &Run) -> El {
-    let mut points = Vec::new();
-    let mut colors = Vec::new();
+    let mut points = Vec::with_capacity(8192);
+    let mut colors = Vec::with_capacity(8192);
     if let Some(telegraph) = run.telegraph {
         let charge = (1.0 - telegraph.timer / telegraph.duration.max(0.001)).clamp(0.0, 1.0);
         let pulse = 0.35 + charge * 0.25 + (telegraph.timer * 28.0).sin().abs() * 0.40;
@@ -1583,13 +1583,23 @@ fn add_circle(
     radius: f32,
     color: Color,
 ) {
-    let segments = 8;
-    for segment in 0..segments {
-        let a = segment as f32 * std::f32::consts::TAU / segments as f32;
-        let b = (segment + 1) as f32 * std::f32::consts::TAU / segments as f32;
+    // Precomputed unit offsets (8 segments) - avoids per-bullet trig.
+    const UNIT8: [(f32, f32); 8] = [
+        (1.0, 0.0),
+        (0.70710678, 0.70710678),
+        (0.0, 1.0),
+        (-0.70710678, 0.70710678),
+        (-1.0, 0.0),
+        (-0.70710678, -0.70710678),
+        (0.0, -1.0),
+        (0.70710678, -0.70710678),
+    ];
+    for segment in 0..8 {
+        let (ax, ay) = UNIT8[segment];
+        let (bx, by) = UNIT8[(segment + 1) % 8];
         points.push([x, y]);
-        points.push([x + a.cos() * radius, y + a.sin() * radius]);
-        points.push([x + b.cos() * radius, y + b.sin() * radius]);
+        points.push([x + ax * radius, y + ay * radius]);
+        points.push([x + bx * radius, y + by * radius]);
         colors.push(color);
     }
 }
@@ -1603,15 +1613,28 @@ fn add_star(
     radius: f32,
     color: Color,
 ) {
+    // Unit star vertices (36-degree steps, alternating r=1 / 0.45);
+    // one sin/cos per bullet instead of ten.
+    const UNIT_STAR: [(f32, f32); 10] = [
+        (1.0, 0.0),
+        (0.36405765, 0.26450336),
+        (0.30901699, 0.95105652),
+        (-0.13905765, 0.42797543),
+        (-0.80901699, 0.58778525),
+        (-0.45, 0.0),
+        (-0.80901699, -0.58778525),
+        (-0.13905765, -0.42797543),
+        (0.30901699, -0.95105652),
+        (0.36405765, -0.26450336),
+    ];
+    let (sin, cos) = angle.sin_cos();
     let mut vertices = [[0.0; 2]; 10];
     for (index, vertex) in vertices.iter_mut().enumerate() {
-        let theta = angle + index as f32 * std::f32::consts::PI / 5.0;
-        let r = if index % 2 == 0 {
-            radius
-        } else {
-            radius * 0.45
-        };
-        *vertex = [x + theta.cos() * r, y + theta.sin() * r];
+        let (ux, uy) = UNIT_STAR[index];
+        *vertex = [
+            x + (ux * cos - uy * sin) * radius,
+            y + (ux * sin + uy * cos) * radius,
+        ];
     }
     for index in 0..10 {
         points.push([x, y]);
@@ -1629,15 +1652,30 @@ fn add_ring(
     radius: f32,
     color: Color,
 ) {
+    // Precomputed unit offsets (12 segments) - avoids per-bullet trig.
+    const UNIT12: [(f32, f32); 12] = [
+        (1.0, 0.0),
+        (0.8660254, 0.5),
+        (0.5, 0.8660254),
+        (0.0, 1.0),
+        (-0.5, 0.8660254),
+        (-0.8660254, 0.5),
+        (-1.0, 0.0),
+        (-0.8660254, -0.5),
+        (-0.5, -0.8660254),
+        (0.0, -1.0),
+        (0.5, -0.8660254),
+        (0.8660254, -0.5),
+    ];
     let segments = 12;
     let inner = (radius - 1.8).max(1.0);
     for segment in 0..segments {
-        let a = segment as f32 * std::f32::consts::TAU / segments as f32;
-        let b = (segment + 1) as f32 * std::f32::consts::TAU / segments as f32;
-        let outer_a = [x + a.cos() * radius, y + a.sin() * radius];
-        let outer_b = [x + b.cos() * radius, y + b.sin() * radius];
-        let inner_a = [x + a.cos() * inner, y + a.sin() * inner];
-        let inner_b = [x + b.cos() * inner, y + b.sin() * inner];
+        let (ax, ay) = UNIT12[segment];
+        let (bx, by) = UNIT12[(segment + 1) % 12];
+        let outer_a = [x + ax * radius, y + ay * radius];
+        let outer_b = [x + bx * radius, y + by * radius];
+        let inner_a = [x + ax * inner, y + ay * inner];
+        let inner_b = [x + bx * inner, y + by * inner];
         points.extend_from_slice(&[outer_a, outer_b, inner_b, outer_a, inner_b, inner_a]);
         colors.push(color);
         colors.push(color);
@@ -1661,10 +1699,8 @@ fn add_diamond(
         [half_width, 0.0],
         [0.0, half_height],
     ];
-    let world: Vec<[f32; 2]> = local
-        .into_iter()
-        .map(|[lx, ly]| [x + lx * cos - ly * sin, y + lx * sin + ly * cos])
-        .collect();
+    let world: [[f32; 2]; 4] =
+        local.map(|[lx, ly]| [x + lx * cos - ly * sin, y + lx * sin + ly * cos]);
     points.extend_from_slice(&[world[0], world[1], world[2]]);
     colors.push(color);
     points.extend_from_slice(&[world[0], world[2], world[3]]);
@@ -1688,10 +1724,8 @@ fn add_card(
         [half_width, half_height],
         [-half_width, half_height],
     ];
-    let world: Vec<[f32; 2]> = local
-        .into_iter()
-        .map(|[lx, ly]| [x + lx * cos - ly * sin, y + lx * sin + ly * cos])
-        .collect();
+    let world: [[f32; 2]; 4] =
+        local.map(|[lx, ly]| [x + lx * cos - ly * sin, y + lx * sin + ly * cos]);
     points.extend_from_slice(&[world[0], world[1], world[2]]);
     colors.push(color);
     points.extend_from_slice(&[world[0], world[2], world[3]]);

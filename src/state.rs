@@ -57,6 +57,7 @@ impl GameState {
     }
 
     pub fn poll(&mut self, now: f64, tx: &mut Tx) -> bool {
+        self.audio.tick();
         let mut changed = false;
         if self
             .assets
@@ -287,6 +288,7 @@ impl GameState {
             }
             self.paused = false;
             self.last_clock = None;
+            self.audio.resume_current();
         }
         self.audio.play_sfx("sfx_select");
     }
